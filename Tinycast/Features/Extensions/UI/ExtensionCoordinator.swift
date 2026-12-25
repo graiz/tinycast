@@ -60,7 +60,7 @@ final class ExtensionCoordinator {
     func applySettings() {
         let enabled = settings.extensionsEnabled
         core.extensions.setEnabled(enabled)
-        #if DEBUG
+        #if DEBUG || TINYCAST_DEV_EXTENSIONS
             core.extensions.setDeveloperMode(isDeveloperModeOn)
             if enabled, !isDeveloperModeOn {
                 let storeBundles = bundles.filter { $0.value.origin != .developer }
@@ -106,7 +106,7 @@ final class ExtensionCoordinator {
     }
 
     private var isDeveloperModeOn: Bool {
-        #if DEBUG
+        #if DEBUG || TINYCAST_DEV_EXTENSIONS
             settings.extensionDeveloperMode
         #else
             false
@@ -469,7 +469,7 @@ final class ExtensionCoordinator {
     func widgetTarget(
         _ id: ExtensionCommandID
     ) -> (bundle: ExtensionBundle, command: ExtensionManifest.Command)? {
-        #if DEBUG
+        #if DEBUG || TINYCAST_DEV_EXTENSIONS
             guard let target = launchTarget(for: id), target.command.mode == .view,
                 target.command.widget != nil
             else { return nil }
@@ -555,7 +555,7 @@ final class ExtensionCoordinator {
         guard let bundle = bundles[id.extensionID],
             let command = bundle.manifest.commands.first(where: { $0.name == id.command })
         else { return nil }
-        #if DEBUG
+        #if DEBUG || TINYCAST_DEV_EXTENSIONS
             if bundle.origin == .developer, !isDeveloperModeOn { return nil }
         #endif
         return (bundle, command)

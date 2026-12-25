@@ -5,7 +5,7 @@ import os
 struct ExtensionBundle: Sendable, Equatable {
     enum Origin: Sendable {
         case store
-        #if DEBUG
+        #if DEBUG || TINYCAST_DEV_EXTENSIONS
             /// Packed on this Mac and run without the Store or the signature check.
             case developer
         #endif
@@ -40,13 +40,13 @@ struct ExtensionBundle: Sendable, Equatable {
 
     /// Discovery reads manifests and icons without starting an extension process.
     static func available(developerMode: Bool) -> [ExtensionBundle] {
-        #if DEBUG
+        #if DEBUG || TINYCAST_DEV_EXTENSIONS
             if developerMode { return scan(developerFolder, origin: .developer) }
         #endif
         return []
     }
 
-    #if DEBUG
+    #if DEBUG || TINYCAST_DEV_EXTENSIONS
         /// A symlink to an extension's `.build/<id>.tcext` keeps it current as `tinycast pack` reruns.
         static var developerFolder: URL {
             AppPaths.applicationSupport().appending(path: "DeveloperExtensions", directoryHint: .isDirectory)

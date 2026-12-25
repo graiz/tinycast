@@ -12,7 +12,7 @@ struct WidgetsSettingsView: View {
     }
 
     private var layout: WidgetLayout {
-        #if DEBUG
+        #if DEBUG || TINYCAST_DEV_EXTENSIONS
             settings.widgetLayout
         #else
             settings.widgetLayout.availableWidgets { _ in false }
@@ -88,7 +88,7 @@ struct WidgetsSettingsView: View {
         }
         .formStyle(.grouped)
         .settingsScrollTarget(.widgets)
-        #if DEBUG
+        #if DEBUG || TINYCAST_DEV_EXTENSIONS
             .task(id: extensions.listingKey) { extensions.refresh() }
         #endif
         .releasesFocusOnOutsideClick()

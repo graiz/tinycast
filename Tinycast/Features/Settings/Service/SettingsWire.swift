@@ -28,7 +28,7 @@ enum SettingsWire {
         case mcp(MCPSettingsCall)
         case backup(BackupSettingsCall)
         case extensions(ExtensionCall)
-        #if DEBUG
+        #if DEBUG || TINYCAST_DEV_EXTENSIONS
             case extensionLog(String)
         #endif
     }
@@ -38,7 +38,7 @@ enum SettingsWire {
         case backupPreview(BackupPreview)
         case backupReport(BackupReport)
         case extensions
-        #if DEBUG
+        #if DEBUG || TINYCAST_DEV_EXTENSIONS
             case extensionLog(ExtensionDeveloperLog?)
         #endif
         case failure(String)

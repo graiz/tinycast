@@ -69,7 +69,7 @@ final class MainAppLink {
         }
     }
 
-    #if DEBUG
+    #if DEBUG || TINYCAST_DEV_EXTENSIONS
         func extensionLog(for extensionID: String) async throws -> ExtensionDeveloperLog? {
             guard case .extensionLog(let log) = try await request(.extensionLog(extensionID)) else {
                 throw CocoaError(.coderReadCorrupt)

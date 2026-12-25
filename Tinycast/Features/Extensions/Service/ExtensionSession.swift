@@ -125,7 +125,7 @@ final class ExtensionSession {
         state == .running || (state == .stopping && finishingMenuAction)
     }
 
-    #if DEBUG
+    #if DEBUG || TINYCAST_DEV_EXTENSIONS
         var standardErrorOutput: String? { standardError?.withLock(\.self).text }
     #endif
 

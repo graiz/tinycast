@@ -1,6 +1,6 @@
 import SwiftUI
 
-#if DEBUG
+#if DEBUG || TINYCAST_DEV_EXTENSIONS
     struct ExtensionsSettingsView: View {
         nonisolated static let searchRows = SettingsSearchCatalog.extensionRows
 

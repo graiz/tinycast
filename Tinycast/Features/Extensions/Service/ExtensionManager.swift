@@ -14,7 +14,7 @@ final class ExtensionManager {
     }
 
     private(set) var isEnabled = false
-    #if DEBUG
+    #if DEBUG || TINYCAST_DEV_EXTENSIONS
         private(set) var isDeveloperModeOn = false
     #endif
     /// Launched, by extension id, until its process is gone.
@@ -56,7 +56,7 @@ final class ExtensionManager {
         }
     }
 
-    #if DEBUG
+    #if DEBUG || TINYCAST_DEV_EXTENSIONS
         func setDeveloperMode(_ on: Bool) {
             guard on != isDeveloperModeOn else { return }
             isDeveloperModeOn = on
@@ -84,7 +84,7 @@ final class ExtensionManager {
             declaration.missingArgument(in: arguments) == nil,
             reason != .widget || (declaration.widget != nil && declaration.mode == .view)
         else { return nil }
-        #if DEBUG
+        #if DEBUG || TINYCAST_DEV_EXTENSIONS
             if bundle.origin == .developer, !isDeveloperModeOn { return nil }
         #endif
         guard reason == .user || !isPending(command, of: bundle.id),
@@ -238,7 +238,7 @@ final class ExtensionManager {
         guard let api = bundle.manifest.api, ExtensionAPIVersion.current.canRun(api) else {
             throw .needsNewerTinycast
         }
-        #if DEBUG
+        #if DEBUG || TINYCAST_DEV_EXTENSIONS
             if bundle.origin == .developer { return }
         #endif
         do {
