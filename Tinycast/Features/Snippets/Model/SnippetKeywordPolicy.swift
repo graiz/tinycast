@@ -127,7 +127,7 @@ struct SnippetKeywordPolicy: Sendable {
         }
 
         let normalizedBuffer = buffer.lowercased()
-        guard let keyword = keywords.first(where: { normalizedBuffer.hasSuffix($0.value) }) else {
+        guard let keyword = keywords.first(where: { Self.matches($0.value, endOf: normalizedBuffer) }) else {
             return nil
         }
         reset()
@@ -135,6 +135,15 @@ struct SnippetKeywordPolicy: Sendable {
             snippetID: keyword.snippetID,
             keyword: keyword.value,
             deletionCount: keyword.deletionCount)
+    }
+
+    /// A keyword starting with a letter or digit never matches inside a word, so "ff" skips "effect".
+    private static func matches(_ keyword: String, endOf buffer: String) -> Bool {
+        guard buffer.hasSuffix(keyword) else { return false }
+        guard let first = keyword.first, first.isLetter || first.isNumber,
+            let preceding = buffer.dropLast(keyword.count).last
+        else { return true }
+        return !(preceding.isLetter || preceding.isNumber)
     }
 
     mutating func reset() {

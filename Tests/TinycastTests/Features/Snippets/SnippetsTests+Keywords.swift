@@ -17,6 +17,23 @@ extension SnippetsTests {
         #expect(match.snippetID == path)
     }
 
+    @Test(arguments: [
+        ("ff", true), ("the ff", true), ("(ff", true), ("\nFF", true),
+        ("eff", false), ("the eff", false), ("Éff", false), ("2ff", false),
+        ("word;yt", true)
+    ])
+    func wordKeywordsNeedABoundaryBeforeThem(_ text: String, _ expands: Bool) {
+        var matcher = SnippetKeywordPolicy(keywords: [
+            .init(snippetID: "/tmp/ff.md", value: "ff"), .init(snippetID: "/tmp/yt.md", value: ";yt")
+        ])
+        var matched = false
+        for character in text {
+            let match = matcher.process(.text(String(character)), at: Date(timeIntervalSince1970: 1_000))
+            matched = matched || match != nil
+        }
+        #expect(matched == expands)
+    }
+
     @Test func keywordTrimsTheTriggerAndExcludesOversizedEntries() {
         var matcher = Self.matcher()
         let match = matcher.process(.text("!trim"), at: Date(timeIntervalSince1970: 1_001.5))

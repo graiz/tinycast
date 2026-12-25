@@ -209,7 +209,8 @@ installs or repairs the tap when they become available, and tears it down after 
 disabling the setting. `stop()` is authoritative and clears the buffer. The buffer also resets on app
 or session changes, Secure Event Input, navigation and modifier shortcuts, and 15 seconds of
 inactivity. It is capped at 256 characters. Keywords are matched case-insensitively by longest suffix;
-duplicates resolve by file identity. Tinycast-tagged synthetic events are ignored.
+a keyword starting with a letter or digit doesn't match right after another letter or digit, so `ff`
+leaves `effect` alone. Duplicates resolve by file identity. Tinycast-tagged synthetic events are ignored.
 
 A match is delivered on a later main-actor turn, never inside the tap callback, so the triggering
 keystroke reaches the target before the argument dialog can take focus. The target is still

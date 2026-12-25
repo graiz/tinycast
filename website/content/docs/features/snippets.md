@@ -176,6 +176,9 @@ Give a snippet a keyword, and typing that keyword in any app replaces it with th
 
 - Keywords **aren't case-sensitive, and the longest match wins**, so a more specific keyword takes
   priority.
+- A keyword that starts with a letter or digit **doesn't expand right after another letter or
+  digit**, so `ff` leaves `effect` alone. Keywords that start with a symbol, like `!notes`, expand
+  anywhere.
 - The typing buffer holds at most 256 characters. It resets when you switch apps, when Secure Event
   Input turns on, when you press arrow keys or shortcuts with modifiers, and after **15 seconds**
   without typing.
