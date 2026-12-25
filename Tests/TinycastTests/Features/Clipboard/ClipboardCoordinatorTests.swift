@@ -186,6 +186,73 @@ extension ClipboardSuite {
             board.types?.contains(ClipboardManager.internalType) == true
         }
 
+        /// Snippet files in memory, named by a counter, so a link can be followed and checked.
+        @MainActor
+        private final class FakeSnippets {
+            var files: [String: Snippet] = [:]
+            private var next = 0
+
+            var linker: ClipSnippetLinker {
+                ClipSnippetLinker(
+                    exists: { [unowned self] in files[$0] != nil },
+                    apply: { [unowned self] file, snippet in
+                        guard let snippet else {
+                            if let file { files[file] = nil }
+                            return nil
+                        }
+                        let name = file.flatMap { files[$0] == nil ? nil : $0 } ?? {
+                            next += 1
+                            return "snippet-\(next).md"
+                        }()
+                        files[name] = snippet
+                        return name
+                    })
+            }
+        }
+
+        @Test func showInSnippetsLinksASnippetThatFollowsEditsAndGoesWhenUnchecked() async throws {
+            let item = try history()
+            let snippets = FakeSnippets()
+            func runner(_ result: ClipEntryDraft?) -> ClipboardEditRunner {
+                ClipboardEditRunner(
+                    store: store, palette: palette, pasteboard: board,
+                    editEntry: { _ in result }, snippets: snippets.linker,
+                    showMessage: { message, _ in self.messages.append(message) })
+            }
+
+            await runner(ClipEntryDraft(name: "Greeting", text: "hello there", inSnippets: true)).edit(item)
+            let linked = try #require(store.items.first { $0.id == item.id })
+            let file = try #require(store.label(for: linked)?.snippetFile)
+            #expect(snippets.files[file] == Snippet(name: "Greeting", text: "hello there"))
+            #expect(store.label(for: linked)?.name == "Greeting")
+
+            await runner(ClipEntryDraft(name: "Greeting", text: "hello again", inSnippets: true)).edit(linked)
+            #expect(snippets.files[file]?.text == "hello again")
+            #expect(snippets.files.count == 1)
+
+            let edited = try #require(store.items.first { $0.id == item.id })
+            await runner(ClipEntryDraft(name: "", text: "hello again", inSnippets: false)).edit(edited)
+            #expect(snippets.files.isEmpty)
+            #expect(store.label(for: edited) == nil)
+        }
+
+        @Test func renamingCarriesTheNameToALinkedSnippetAndToSearch() async throws {
+            let item = try history(of: "body text")
+            let snippets = FakeSnippets()
+            snippets.files["snippet-9.md"] = Snippet(name: "Old", text: "body text")
+            store.setLabel(ClipLabel(name: "Old", snippetFile: "snippet-9.md"), for: item)
+            let runner = ClipboardEditRunner(
+                store: store, palette: palette, pasteboard: board,
+                editEntry: { _ in nil }, editName: { _ in "Main logo" }, snippets: snippets.linker,
+                showMessage: { message, _ in self.messages.append(message) })
+
+            await runner.rename(item)
+
+            #expect(store.label(for: item) == ClipLabel(name: "Main logo", snippetFile: "snippet-9.md"))
+            #expect(snippets.files["snippet-9.md"]?.name == "Main logo")
+            #expect(store.search("main logo", filter: .all).map(\.id) == [item.id])
+        }
+
         private func history(of text: String = "draft selected", pinned: Bool = false) throws -> ClipboardItem
         {
             store.addText("other pin", sourceBundleID: nil)
@@ -204,9 +271,9 @@ extension ClipboardSuite {
         ) async {
             let runner = ClipboardEditRunner(
                 store: store, palette: palette, pasteboard: board,
-                editText: { _ in
+                editEntry: { draft in
                     dialog()
-                    return text
+                    return text.map { ClipEntryDraft(name: draft.name, text: $0, inSnippets: draft.inSnippets) }
                 },
                 showMessage: { message, _ in self.messages.append(message) })
             await runner.edit(item)

@@ -38,8 +38,10 @@ enum PaletteShortcut: Equatable {
     case minimizeWindow
     /// ⌃⇧H; ⌘H stays the app menu's Hide.
     case hideApp
-    /// ⌘R.
+    /// ⌘R: Restart on an app row, Rename on a clipboard entry.
     case restart
+    /// F2, Rename where a row has a name to give.
+    case rename
     /// ⌘N, a new one of whatever the screen holds.
     case newItem
     /// ⌘E, the row opened in its editor.
@@ -60,9 +62,10 @@ enum PaletteShortcut: Equatable {
     /// `matches` compares through the active layout, so the letters stay positional.
     static func resolve(
         command: Bool, shift: Bool, option: Bool, control: Bool, isDeleteKey: Bool,
-        matches: (Character) -> Bool
+        isRenameKey: Bool = false, matches: (Character) -> Bool
     ) -> Self? {
         if isDeleteKey { return command ? .commandDelete : nil }
+        if isRenameKey { return command || shift || option || control ? nil : .rename }
         if command, matches("c") {
             if shift { return .copyFile }
             if option { return .copyName }
@@ -93,7 +96,7 @@ enum PaletteShortcut: Equatable {
         switch self {
         case .copyFile, .copyName, .copyPath, .copyText, .pasteFile, .quickLook, .openInApp,
             .showDetails, .toggleFavorite, .hideFromSearch, .quit, .forceQuit, .minimizeWindow,
-            .hideApp, .restart, .edit, .duplicate, .showInFinder:
+            .hideApp, .restart, .rename, .edit, .duplicate, .showInFinder:
             true
         case .commandDelete, .delete, .deleteAll, .pin, .favoriteSlot, .continueInChat, .newItem,
             .settings, .copyCalculation:
@@ -105,7 +108,7 @@ enum PaletteShortcut: Equatable {
         switch self {
         case .delete, .deleteAll, .copyFile, .copyName, .copyPath, .copyText, .copyCalculation,
             .quickLook, .openInApp, .showDetails, .toggleFavorite, .hideFromSearch, .minimizeWindow,
-            .newItem, .settings, .edit, .duplicate, .showInFinder:
+            .newItem, .settings, .rename, .edit, .duplicate, .showInFinder:
             true
         case .commandDelete, .pasteFile, .quit, .forceQuit, .hideApp, .restart, .pin, .favoriteSlot,
             .continueInChat:

@@ -35,6 +35,8 @@ struct RootPaletteView: View {
     /// Sampled once by `openActions`, so the running-only rows can't appear while the menu is up.
     @State private var selectionIsRunning = false
     @State private var widgetActions: PopoverMenuContent?
+    /// Where a right-click opened the Actions menu, top-down in the panel; nil for ⌘K and the footer.
+    @State private var actionsPointer: CGPoint?
     @State private var menuSelection = 0
     /// The argument field whose choices are up, so `menuContent` can rebuild the same menu.
     @State private var argumentOptionsField: String?
@@ -727,6 +729,7 @@ struct RootPaletteView: View {
                         option: press.modifiers.contains(.option),
                         control: press.modifiers.contains(.control),
                         isDeleteKey: isDeleteKey,
+                        isRenameKey: press.key == Self.renameKey,
                         matches: { ASCIIKeyboardLayout.matches(press.key, character: $0) })
                 else { return .ignored }
                 guard !shortcut.requiresExpanded || !isCollapsed else { return .ignored }
@@ -1084,7 +1087,16 @@ struct RootPaletteView: View {
             widgetActions = launcher.actions(at: 0)
         }
         selectionIsRunning = launcher.map { $0.isRunning(at: selection(in: $0)) } ?? false
+        actionsPointer = rightClickPoint()
         open(.actions, highlighting: 0)
+    }
+
+    /// A context menu opens where it was asked for; read from the event, so every screen gets it.
+    private func rightClickPoint() -> CGPoint? {
+        guard let event = NSApp.currentEvent, event.type == .rightMouseDown,
+            let window = hostWindow, event.window === window
+        else { return nil }
+        return CGPoint(x: event.locationInWindow.x, y: window.frame.height - event.locationInWindow.y)
     }
 
     private func toggleActions() {
@@ -1403,7 +1415,12 @@ struct RootPaletteView: View {
                 CGRect(
                     x: 0, y: 0, width: metrics.size.panelWidth - metrics.spacing.md,
                     height: presentation.height(in: metrics)))
-        case .actions: .bottomTrailing
+        case .actions:
+            if let actionsPointer {
+                .belowControl(CGRect(origin: actionsPointer, size: .zero), trailing: false)
+            } else {
+                .bottomTrailing
+            }
         case .argumentOptions: .belowHeaderTrailing
         case .inputOptions(let corner): corner
         case .clipboardFilter, .fileSearchFilter, .emojiCategory, .dictionaryScope, .extensionFilter,
@@ -1470,6 +1487,9 @@ struct RootPaletteView: View {
         scroll = ScrollIntent(kind: .follow)
         return .handled
     }
+
+    /// F2, which AppKit delivers as a private-use function-key character.
+    private static let renameKey = KeyEquivalent(Character(UnicodeScalar(UInt16(NSF2FunctionKey))!))
 
     /// Bare ←/→ only, on a horizontally navigating screen; ⇧⌥⌘ chords always edit the search text.
     private func moveHorizontally(_ delta: Int, modifiers: EventModifiers) -> Bool {

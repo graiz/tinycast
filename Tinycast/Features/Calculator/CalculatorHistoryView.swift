@@ -1,7 +1,7 @@
 import CalculatorEngine
 import SwiftUI
 
-/// Past calculations, shaped like `ClipboardList`; both sides per row, so no preview pane.
+/// Past calculations as a dated list; both sides per row, so no preview pane.
 struct CalculatorHistoryList: View {
     @Environment(\.metrics) private var metrics
     let results: [CalcHistoryEntry]

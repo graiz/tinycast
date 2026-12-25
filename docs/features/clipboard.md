@@ -135,7 +135,7 @@ is deliberately no `.string`, which a rich text field would take over the image.
 
 **Tiles and previews decode a copy, not the blob.** A PNG can't decode partially, so a 64px tile of a
 6K screenshot cost its full bitmap. The first draw of an owned image has `ClipboardTextHelper` write
-the `ImageDerivative` copy it needs, 256px for a row or 1080px for the preview, to
+the `ImageDerivative` copy it needs, 256px for a small tile or 1080px for a gallery card, to
 `images/.thumbnails/` (excluded from backup); later draws decode those. Without a readable copy, from a
 failed or timed-out helper or a size past 1080px, the original is decoded in the app as before.
 Copies are made and deleted on one serial `ImageDerivative.queue`, so a copy's delete waits out the
@@ -274,9 +274,10 @@ paste.
 
 **Edit Entry** (⌘E, or its ⌘K row) opens a `.text` entry in a Tinycast dialog over the dimmed
 palette. A file entry never offers it, because its text is a path and rewriting it would repoint
-the row. `ClipboardEditField` is the dialog's accessory: a code-mode `FormTextArea`, since smart
+the row. `ClipEntryFields` is the dialog's accessory: the entry's name, then a code-mode `FormTextArea`, since smart
 quotes or autocorrect would corrupt a token, at a fixed height that scrolls rather than grows the
-panel. ↵ starts a new line as in any editor, so ⌘↵ saves and Esc cancels;
+panel, then the Show in Snippets checkbox. Text that didn't change is not written or re-copied, so
+saving only a new name leaves the clipboard alone. ↵ starts a new line as in any editor, so ⌘↵ saves and Esc cancels;
 `DialogAccessory.acceptsLineBreaks` is what hands ↵ to the field. An input method's ↵ always commits
 its marked text, in every dialog.
 
@@ -378,9 +379,9 @@ renders one keycap per character. The rows carry `PopoverMenuIcon.blank`, a run 
 repeated eyedropper saying nothing, and the menu keeps the standard `menuWidth`: every notation
 fits it, and a menu that widened for its content would jump as rows changed.
 
-`ColorSwatch` is the one place a colour is drawn (row thumbnail, preview and card alike) over a
+`ColorSwatch` is the one place a colour is drawn (gallery card and launcher card alike) over a
 checkerboard built only when there is alpha to show, so an opaque colour never pays for a `Canvas`
-nothing can see. The preview shows the colour and the copied text and nothing else. Detection is
+nothing can see. The card shows the colour and its primary notation and nothing else. Detection is
 narrow by design: anything past 64 UTF-8 bytes is not a colour, and no named colour (`red`) is
 recognised, since a bare English word is prose far more often than CSS; and **a colour is never
 named**: `#D6D6D6` is a swatch and its digits, never _Silver_. `NSColorList` naming was built,
@@ -469,31 +470,55 @@ fixed, so it must not be reintroduced on the way out.
 
 **A vanished file is reported, never silently swallowed and never auto-deleted.** `Paster.write`
 returns false, the coordinator raises a HUD, and the row survives: history is a record of what
-happened, and the recorded path is still the answer to "where was it?". The preview says so in
-place, and the Path row keeps showing where the file used to be.
+happened, and the recorded path is still the answer to "where was it?". The card keeps showing the
+file's name and the folder it used to be in.
 
-`FilePreviewThumbnail` is the row tile and the preview still. `QLThumbnailGenerator` is the only
+`FilePreviewThumbnail` is a file card's still. `QLThumbnailGenerator` is the only
 thing that renders a _content_ thumbnail for any type (a video's poster frame, a PDF's first page),
 and with `representationTypes: .all` it falls back to the type icon itself, so every file paints
 something through one path. It copies `ImageThumbnail`'s shape exactly: two byte-bounded caches
 split at 128px, cost measured as the real bitmap footprint, and `purgePreviews()` called from
 `PaletteWindowController.hide()` beside the other two.
 
-**The player's teardown is the part with a lifetime to get wrong.** `orderOut` leaves the SwiftUI
-tree mounted, so `onDisappear` never fires on hide, which is exactly why `hide()` already has to
-purge caches by hand. `PaletteState.isVisible` is therefore the second half of the player's
-`.task(id:)` key, alongside the URL, so one mechanism covers both teardown triggers with no
-`onChange` racing it. Teardown calls `replaceCurrentItem(with: nil)` and not merely `pause()`: a
-paused `AVPlayer` still holds its asset reader and decoder open, which is how a 100 MB budget goes.
-Nothing ever autoplays: arrow-keying a list of twenty videos must not start twenty decodes. The
-player view is `KeyboardFocusRefusing`, so clicking its transport leaves the caret in the search
-field; see [palette.md](palette.md#the-keyboard-belongs-to-the-search-field).
+**The gallery replaced the list and its preview pane.** Each entry is a card three across the
+panel: the content large in an inset frame, then a caption with the source app's icon, the entry's
+name (or a derived title: the host of a link, a file's name, a colour's notation), and its age and
+one distinguishing detail. ↑/↓ move by visual row through `PaletteGridGeometry` and ←/→ by card, as the emoji
+grid does, so with two or more cards the arrows no longer reach the search field's caret. There is
+no inline player any more: Quick Look (⌘Y) is the large view for media and documents. A card's
+character count and image dimensions are read off the main actor, since a count walks the whole copy.
 
-**`clipboardMediaHeight` is a cap, not a height.** As a fixed `frame(height:)` the player asked for
-260 pt whatever the pane had: with the Information block's 175 pt beneath it the column wanted 435 pt
-of a 359 pt content area, and the overflow pushed the bottom bar out and the panel taller. Every other
-preview kind already shrinks (an image scales to fit, text scrolls), so the player does too, and only
-its maximum is a token.
+**Names and colours are authored, so they live beside the captured row, not in it.** Rename… and
+Color in the ⌘K and right-click menu write `item_labels` (`item_id`, `name`, `tint`), one row only
+for an entry that has either; an empty `ClipLabel` deletes it. A delete trigger on `items` takes the
+label with its entry, so remove, prune, clear and a synced removal need no extra code, and the
+columns every `SELECT` decodes by position stay as they were. All labels are resident in
+`ClipboardStore.labels`; search matches a name in memory and reads a named entry outside the
+resident window back by id, then merges it with the FTS hits in recency order. A colour marks the
+card with a dot, a faint wash and a tinted outline. Labels are local to this Mac: iCloud Sync and
+backups carry the entries without them, and a database discarded as corrupt loses them.
+
+**A link card shows the page's social card, fetched only when the card first appears.**
+`LinkPreviewStore` (owned by `ClipboardCoordinator`) reads the page's head, at most 1 MB, for
+`og:image`, then `twitter:image`, and `og:title` or `<title>` (`LinkPreviewPolicy.card`), downscales
+the image to 1080 px and caches it with the title under `Caches/<bundle-id>/LinkPreviews/`, keyed by
+a hash of the URL, failures included, so a page is asked once. Three fetches run at a time. The
+session is ephemeral with no cache and no cookies, so a preview never signs in as the user. Opening a
+link can spend it, so `LinkPreviewPolicy.allowsAutomaticFetch` skips local and private hosts, URLs
+with credentials, and any whose query names or path read like a token, code, signature, reset,
+sign-in or download; **Load Preview** in the right-click menu fetches one of those on request, and
+Reload Preview refetches. Clearing the history deletes the cache. The page title becomes the card's
+title until the entry is renamed.
+
+**Rename (⌘R or F2) names any entry; Edit Entry (⌘E) also edits a text entry's text and its
+snippet.** ⌘R is the launcher's Restart chord, unused on this screen; F2 resolves as
+`PaletteShortcut.rename` only with no modifier held. Edit Entry's **Show in Snippets** checkbox links
+the entry to a snippet: checking creates one (the entry's name, or its first line, and its text),
+later edits and renames update it, and unchecking deletes it. The link is the snippet's file name in
+`item_labels.snippet`, never its path, so a moved snippets folder keeps it; `SnippetsStore.save`
+keeps a snippet's file through a rename, and a snippet deleted in Snippets simply reads as
+unchecked. `ClipboardEditRunner` reaches Snippets only through `ClipSnippetLinker`, so its suite
+needs no snippets folder, and a refused snippet write keeps the old link and says so.
 
 **A backup carries the path, never the bytes.** `BackupClipboardItem.file` exports `text` and no
 blob, a file already gone at export time is counted missing, and a restore drops a row whose path
@@ -541,7 +566,7 @@ the actions catcher and silently swallow the menu.
 than handing another app a dead path, the same answer Reveal and Open give. That is one stat per
 drag instead of one per row per frame.
 
-**Previews are drawn, never snapshotted.** SwiftUI renders into layers, so `cacheDisplay` on the row
+**Drag images are drawn, never snapshotted.** SwiftUI renders into layers, so `cacheDisplay` on the card
 returns a transparent bitmap and the drag carries nothing the eye can follow. A file uses the row
 tile, `cached` only and never `load`, because a decode on mouse-down stalls the frame the drag
 begins on. A link or a copy gets a drawn text tile. The dragging frame is sized to that image and
@@ -550,9 +575,8 @@ centred on the cursor, since the row's own shape would stretch a thumbnail.
 **A landed drop hides the palette**, the ending a paste has, through
 `PaletteCoordinator.dragLanded()`, the one ending every draggable row shares. A cancelled
 drag leaves it up and animates back to the row it came from, so a drag that achieved nothing says
-so. The session outliving the panel is safe for the reason the player teardown above is delicate:
-`orderOut` leaves the SwiftUI tree mounted, and the pasteboard holds the payload from the moment the
-session begins.
+so. The session outliving the panel is safe: `orderOut` leaves the SwiftUI tree mounted, and the
+pasteboard holds the payload from the moment the session begins.
 
 ## Paste Sequentially
 

@@ -3,6 +3,8 @@ import AppKit
 @MainActor
 final class ClipboardCoordinator {
     private let clipboardStore: ClipboardStore
+    /// Social cards for copied links, owned here so clearing the history clears them too.
+    let linkPreviews = LinkPreviewStore()
     private let clipboardManager: ClipboardManager
     private let settings: AppSettings
     private let appIndex: AppIndex
@@ -36,7 +38,9 @@ final class ClipboardCoordinator {
         self.core = core
         editRunner = ClipboardEditRunner(
             store: clipboardStore, palette: palette,
-            editText: { [unowned core] in await core.editClipboardText($0) },
+            editEntry: { [unowned core] in await core.editClipboardEntry($0) },
+            editName: { [unowned core] in await core.nameClipboardEntry($0) },
+            snippets: Self.snippetLinker { [unowned core] in core.snippetsStore },
             showMessage: { [unowned core] in core.showMessage($0, tone: $1) })
     }
 
@@ -195,6 +199,7 @@ final class ClipboardCoordinator {
     func clearHistory() {
         clipboardStore.open()
         clipboardStore.clearAll()
+        linkPreviews.removeAll()
         if !settings.clipboardEnabled { clipboardStore.close() }
     }
 
@@ -290,11 +295,61 @@ final class ClipboardCoordinator {
         await editRunner.edit(item)
     }
 
+    /// The name is searchable and replaces the card's derived title; a blank one removes it.
+    func renameClip(_ item: ClipboardItem) async {
+        await editRunner.rename(item)
+    }
+
+    /// Load Preview: the one way a link the policy skips is ever fetched.
+    func loadLinkPreview(_ item: ClipboardItem) {
+        guard item.textForm == .link, let url = item.text.flatMap(LinkPreviewPolicy.url(for:)) else { return }
+        linkPreviews.request(url, force: true)
+    }
+
+    func setClipTint(_ tint: ClipTint?, of item: ClipboardItem) {
+        var label = clipboardStore.label(for: item) ?? ClipLabel()
+        label.tint = tint
+        if !clipboardStore.setLabel(label, for: item) {
+            core.showMessage(String(localized: "Couldn’t save the clipboard entry"), tone: .danger)
+        }
+    }
+
     /// Pin or unpin an entry; the selection and scroll follow the row as it moves.
     func togglePinnedClip(_ item: ClipboardItem) {
         clipboardStore.togglePinned(item)
         palette.selectClip(item, in: clipboardStore)
         palette.followToken = UUID()
+    }
+}
+
+extension ClipboardCoordinator {
+    /// Snippets by file name; `store.save` keeps a snippet's file, so a link outlives its renames.
+    /// The store is read per call: the coordinator is built before `AppCore` has made it.
+    fileprivate static func snippetLinker(
+        _ store: @escaping @MainActor () -> SnippetsStore
+    ) -> ClipSnippetLinker {
+        func record(named name: String?) -> StoredSnippet? {
+            name.flatMap { name in store().snippets.first { $0.fileURL.lastPathComponent == name } }
+        }
+        return ClipSnippetLinker(
+            exists: { record(named: $0) != nil },
+            apply: { file, snippet in
+                switch (record(named: file), snippet) {
+                case (nil, nil): return nil
+                case (let linked?, nil):
+                    try await store().delete(id: linked.id)
+                    return nil
+                case (nil, let snippet?):
+                    return try await store().create(snippet).fileURL.lastPathComponent
+                case (var linked?, let snippet?):
+                    guard linked.snippet.name != snippet.name || linked.snippet.text != snippet.text else {
+                        return file
+                    }
+                    linked.snippet.name = snippet.name
+                    linked.snippet.text = snippet.text
+                    return try await store().save(linked).fileURL.lastPathComponent
+                }
+            })
     }
 }
 

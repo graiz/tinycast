@@ -89,7 +89,7 @@ its pins and [Search Quicklinks](quicklinks.md) lands on the row a prompt names.
 | Mode                   | Screen                      | Inner list                                                                                               |
 | ---------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `.launcher`            | `LauncherScreen`            | `LauncherList`                                                                                           |
-| `.clipboard`           | `ClipboardScreen`           | `ClipboardList` + preview                                                                                |
+| `.clipboard`           | `ClipboardScreen`           | `ClipboardGallery`                                                                                       |
 | `.calculatorHistory`   | `CalculatorHistoryScreen`   | `CalculatorHistoryList`                                                                                  |
 | `.emoji`               | `EmojiScreen`               | `EmojiGridView`                                                                                          |
 | `.fileSearch`          | `FileSearchScreen`          | `FileSearchList` (see [file-search.md](file-search.md))                                                  |

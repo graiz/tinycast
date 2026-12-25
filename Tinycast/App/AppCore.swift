@@ -1264,7 +1264,11 @@ final class AppCore {
         await dialogs.fillSnippetArguments(snippetName: snippetName, arguments: arguments)
     }
 
-    func editClipboardText(_ text: String) async -> String? {
-        await dialogs.editClipboardText(text)
+    func editClipboardEntry(_ draft: ClipEntryDraft) async -> ClipEntryDraft? {
+        await dialogs.editClipboardEntry(draft)
+    }
+
+    func nameClipboardEntry(_ name: String) async -> String? {
+        await dialogs.nameClipboardEntry(name)
     }
 }

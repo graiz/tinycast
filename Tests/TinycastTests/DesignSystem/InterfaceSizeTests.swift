@@ -50,6 +50,7 @@ extension DesignSystemSuite {
             Length("radius.formField", \.radius.formField, Theme.Radius.formField),
             Length("radius.emojiCell", \.radius.emojiCell, Theme.Radius.emojiCell),
             Length("radius.menu", \.radius.menu, Theme.Radius.menu),
+            Length("radius.clipboardCard", \.radius.clipboardCard, Theme.Radius.clipboardCard),
             Length("radius.menuRow", \.radius.menuRow, Theme.Radius.menuRow),
             Length("radius.barControl", \.radius.barControl, Theme.Radius.barControl),
             Length("radius.menuPanel", \.radius.menuPanel, Theme.Radius.menuPanel),
@@ -110,7 +111,13 @@ extension DesignSystemSuite {
             Length("size.menuRowHeight", \.size.menuRowHeight, Theme.Size.menuRowHeight),
             Length("size.menuRowsMaxHeight", \.size.menuRowsMaxHeight, Theme.Size.menuRowsMaxHeight),
             Length("size.clipboardListWidth", \.size.clipboardListWidth, Theme.Size.clipboardListWidth),
-            Length("size.clipboardMediaHeight", \.size.clipboardMediaHeight, Theme.Size.clipboardMediaHeight),
+            Length("size.clipboardCardHeight", \.size.clipboardCardHeight, Theme.Size.clipboardCardHeight),
+            Length("size.clipboardCardInset", \.size.clipboardCardInset, Theme.Size.clipboardCardInset),
+            Length("size.clipboardCardGlyph", \.size.clipboardCardGlyph, Theme.Size.clipboardCardGlyph),
+            Length("size.clipboardCardIcon", \.size.clipboardCardIcon, Theme.Size.clipboardCardIcon),
+            Length(
+                "size.clipboardCardSelectionStroke", \.size.clipboardCardSelectionStroke,
+                Theme.Size.clipboardCardSelectionStroke),
             Length(
                 "size.clipboardPreviewPixel", \.size.clipboardPreviewPixel, Theme.Size.clipboardPreviewPixel),
             Length("size.emojiCell", \.size.emojiCell, Theme.Size.emojiCell),

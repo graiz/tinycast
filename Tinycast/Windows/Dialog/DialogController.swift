@@ -147,17 +147,32 @@ final class DialogController: NSObject, NSWindowDelegate {
         return state.values
     }
 
-    func editClipboardText(_ text: String) async -> String? {
-        let state = ClipboardEditState(text: text)
+    func editClipboardEntry(_ draft: ClipEntryDraft) async -> ClipEntryDraft? {
+        let state = ClipEntryState(draft: draft)
         let request = DialogRequest(
             title: String(localized: "Edit Entry"), message: String(localized: "⌘↵ saves."), symbol: nil,
             actions: [
                 DialogAction(title: String(localized: "Save")),
                 DialogAction(title: String(localized: "Cancel"), role: .cancel)
             ],
-            defaultIndex: 0, cancelIndex: 1, accessory: .clipboardText(state))
+            defaultIndex: 0, cancelIndex: 1, accessory: .clipEntry(state))
         guard await present(request) == 0 else { return nil }
-        return state.text
+        return state.draft
+    }
+
+    /// Nil on Cancel; an empty string clears the name.
+    func nameClipboardEntry(_ name: String) async -> String? {
+        let state = ClipNameState(name: name)
+        let request = DialogRequest(
+            title: String(localized: "Rename Entry"),
+            message: String(localized: "Search finds an entry by its name."), symbol: nil,
+            actions: [
+                DialogAction(title: String(localized: "Save")),
+                DialogAction(title: String(localized: "Cancel"), role: .cancel)
+            ],
+            defaultIndex: 0, cancelIndex: 1, accessory: .clipName(state))
+        guard await present(request) == 0 else { return nil }
+        return state.name
     }
 
     private func present(_ request: DialogRequest) async -> Int {
@@ -187,7 +202,7 @@ final class DialogController: NSObject, NSWindowDelegate {
             case nil, .volume: metrics.size.dialogCompactWidth
             case .snippetArguments(let arguments) where arguments.asksOnlyForChoices:
                 metrics.size.dialogCompactWidth
-            case .applications, .snippetArguments, .clipboardText: metrics.size.dialogWidth
+            case .applications, .snippetArguments, .clipEntry, .clipName: metrics.size.dialogWidth
             }
         let content = hostingView(
             DialogView(

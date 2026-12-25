@@ -195,6 +195,8 @@ final class ClipboardStore {
     @ObservationIgnored private(set) var captureGeneration = UUID()
     /// The only thing a view observes for search freshness; `items` cannot speak for OCR.
     private var searchRevision = 0
+    /// Names and colours by entry, all resident: few entries carry one, and search reads them all.
+    private(set) var labels: [UUID: ClipLabel] = [:]
     @ObservationIgnored private(set) var textSearchEnabled = false
     @ObservationIgnored private var textSearchActive = true
     @ObservationIgnored private(set) var textSearchTask: Task<Void, Never>?
@@ -258,6 +260,12 @@ final class ClipboardStore {
         CREATE TRIGGER IF NOT EXISTS items_au AFTER UPDATE OF rowid, text ON items BEGIN
           INSERT INTO items_fts(items_fts, rowid, text) VALUES('delete', old.rowid, old.text);
           INSERT INTO items_fts(rowid, text) VALUES(new.rowid, new.text);
+        END;
+        CREATE TABLE IF NOT EXISTS item_labels(
+          item_id TEXT NOT NULL UNIQUE, name TEXT, tint TEXT, snippet TEXT
+        );
+        CREATE TRIGGER IF NOT EXISTS items_label_ad AFTER DELETE ON items BEGIN
+          DELETE FROM item_labels WHERE item_id = old.id;
         END;
         """
 
@@ -332,6 +340,7 @@ final class ClipboardStore {
         captureGeneration = UUID()
         closeDatabase()
         items = []
+        labels = [:]
     }
 
     /// Application Support, not Caches: a history the OS may reclaim is not a history.
@@ -360,6 +369,7 @@ final class ClipboardStore {
         sqlite3_reset(stmt)
         sqlite3_clear_bindings(stmt)
         items = loaded
+        labels = loadLabels()
         ImageDerivative.removeOrphans(in: imagesDir)
         // Age passes while the app isn't running; insert-time pruning alone can't catch that.
         enforceLimits()
@@ -453,6 +463,69 @@ final class ClipboardStore {
         if item.isPinned { unpin(item) } else { pin(item) }
     }
 
+    func label(for item: ClipboardItem) -> ClipLabel? {
+        labels[item.id]
+    }
+
+    /// An empty label deletes the row, so an entry with neither name nor colour costs nothing.
+    @discardableResult
+    func setLabel(_ label: ClipLabel, for item: ClipboardItem) -> Bool {
+        let sql =
+            label.isEmpty
+            ? "DELETE FROM item_labels WHERE item_id = ?1"
+            : """
+            INSERT INTO item_labels(item_id, name, tint, snippet) VALUES(?1, ?2, ?3, ?4)
+            ON CONFLICT(item_id) DO UPDATE SET
+              name = excluded.name, tint = excluded.tint, snippet = excluded.snippet
+            """
+        guard let stmt = prepare(sql) else { return false }
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_text(stmt, 1, item.id.uuidString, -1, SQLITE_TRANSIENT)
+        if !label.isEmpty {
+            Self.bindOptional(stmt, 2, label.name)
+            Self.bindOptional(stmt, 3, label.tint?.rawValue)
+            Self.bindOptional(stmt, 4, label.snippetFile)
+        }
+        guard sqlite3_step(stmt) == SQLITE_DONE else { return false }
+        labels[item.id] = label.isEmpty ? nil : label
+        invalidateSearch(preservingMatches: true)
+        searchRevision += 1
+        return true
+    }
+
+    private func loadLabels() -> [UUID: ClipLabel] {
+        guard let stmt = prepare("SELECT item_id, name, tint, snippet FROM item_labels") else {
+            return [:]
+        }
+        defer { sqlite3_finalize(stmt) }
+        var labels: [UUID: ClipLabel] = [:]
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let id = Self.columnString(stmt, 0).flatMap(UUID.init(uuidString:)) else { continue }
+            let label = ClipLabel(
+                name: Self.columnString(stmt, 1),
+                tint: Self.columnString(stmt, 2).flatMap(ClipTint.init(rawValue:)),
+                snippetFile: Self.columnString(stmt, 3))
+            if !label.isEmpty { labels[id] = label }
+        }
+        return labels
+    }
+
+    /// Named entries outside the resident window are read back by id; names are few.
+    private func namedItems(matching q: String) -> [ClipboardItem] {
+        let ids = labels.compactMap { $0.value.matches(q) ? $0.key : nil }
+        guard !ids.isEmpty else { return [] }
+        let resident = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return ids.compactMap { resident[$0] ?? item(id: $0) }
+    }
+
+    nonisolated private static func bindOptional(_ stmt: OpaquePointer?, _ index: Int32, _ value: String?) {
+        if let value {
+            sqlite3_bind_text(stmt, index, value, -1, SQLITE_TRANSIENT)
+        } else {
+            sqlite3_bind_null(stmt, index)
+        }
+    }
+
     func updateText(_ text: String, of item: ClipboardItem) throws(UpdateError) -> ClipboardItem? {
         guard item.kind == .text else { return nil }
         guard text.count <= Self.maxTextLength else { throw .tooLong }
@@ -488,6 +561,7 @@ final class ClipboardStore {
             sqlite3_clear_bindings(stmt)
         }
         items.removeAll { $0.id == item.id }
+        labels[item.id] = nil
         deleteBlob(item)
     }
 
@@ -513,6 +587,8 @@ final class ClipboardStore {
         }
         // Every pinned row is resident however old, so the window stays whole without a reload.
         items = items.filter(\.isPinned)
+        // The delete trigger took the cleared rows' labels with them.
+        labels = loadLabels()
     }
 
     @discardableResult
@@ -666,7 +742,15 @@ final class ClipboardStore {
     private func unfiltered(_ q: String, filter: ClipboardFilter) -> [ClipboardItem] {
         guard !q.isEmpty else { return orderedItems }
         // Pins are matched in memory: all resident, and the LIMIT would otherwise drop one.
-        let ordinary = pinnedItems.filter { $0.matches(q) } + runSearch(q).filter { !$0.isPinned }
+        let pinnedHits = pinnedItems.filter { $0.matches(q) || labels[$0.id]?.matches(q) == true }
+        var unpinnedHits = runSearch(q).filter { !$0.isPinned }
+        let seen = Set(unpinnedHits.map(\.id))
+        let named = namedItems(matching: q).filter { !$0.isPinned && !seen.contains($0.id) }
+        // A name is matched beside the text, so its entry joins the rest in recency order.
+        if !named.isEmpty {
+            unpinnedHits = (unpinnedHits + named).sorted { $0.createdAt > $1.createdAt }
+        }
+        let ordinary = pinnedHits + unpinnedHits
         guard !textSearchMatches.isEmpty else { return ordinary }
         let ordinaryIDs = Set(ordinary.map(\.id))
         let additional = textSearchMatches.filter { !ordinaryIDs.contains($0.id) }

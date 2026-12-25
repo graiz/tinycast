@@ -13,12 +13,13 @@ extension PaletteSuite {
             var option = false
             var control = false
             var delete = false
+            var rename = false
             let expected: PaletteShortcut?
 
             var shortcut: PaletteShortcut? {
                 PaletteShortcut.resolve(
                     command: command, shift: shift, option: option, control: control, isDeleteKey: delete,
-                    matches: { $0 == key })
+                    isRenameKey: rename, matches: { $0 == key })
             }
         }
 
@@ -37,6 +38,15 @@ extension PaletteSuite {
             Chord(testDescription: "⌘X stays with the search field", key: "x", command: true, expected: nil)
         ])
         func deletion(_ chord: Chord) {
+            #expect(chord.shortcut == chord.expected)
+        }
+
+        @Test(arguments: [
+            Chord(testDescription: "F2 renames", rename: true, expected: .rename),
+            Chord(testDescription: "⌘F2 is no rename", command: true, rename: true, expected: nil),
+            Chord(testDescription: "⌘R still resolves", key: "r", command: true, expected: .restart)
+        ])
+        func rename(_ chord: Chord) {
             #expect(chord.shortcut == chord.expected)
         }
 

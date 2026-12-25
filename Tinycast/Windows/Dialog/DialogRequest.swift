@@ -40,13 +40,14 @@ enum DialogAccessory {
     case volume(VolumeState)
     case applications(ApplicationChoice)
     case snippetArguments(SnippetArgumentsState)
-    case clipboardText(ClipboardEditState)
+    case clipEntry(ClipEntryState)
+    case clipName(ClipNameState)
 
     /// Whether ←/→/↑/↓ belong to the control rather than to whatever has focus inside it.
     var claimsArrowKeys: Bool {
         switch self {
         case .volume, .applications: true
-        case .snippetArguments, .clipboardText: false
+        case .snippetArguments, .clipEntry, .clipName: false
         }
     }
 
@@ -58,7 +59,7 @@ enum DialogAccessory {
 
     /// Whether ↵ belongs to a multi-line field, which leaves ⌘↵ to confirm the dialog.
     var acceptsLineBreaks: Bool {
-        if case .clipboardText = self { return true }
+        if case .clipEntry = self { return true }
         return false
     }
 }

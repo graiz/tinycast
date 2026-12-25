@@ -48,6 +48,7 @@ struct InterfaceMetrics: Equatable, Sendable {
         var dialogSymbol: CGFloat { scaledPoints(Theme.Radius.dialogSymbol, scale) }
         var dialog: CGFloat { scaledPoints(Theme.Radius.dialog, scale) }
         var thumbnail: CGFloat { scaledPoints(Theme.Radius.thumbnail, scale) }
+        var clipboardCard: CGFloat { scaledPoints(Theme.Radius.clipboardCard, scale) }
         var glyph: CGFloat { scaledPoints(Theme.Radius.glyph, scale) }
         var attachmentChip: CGFloat { scaledPoints(Theme.Radius.attachmentChip, scale) }
         var card: CGFloat { scaledPoints(Theme.Radius.card, scale) }
@@ -103,7 +104,13 @@ struct InterfaceMetrics: Equatable, Sendable {
             (Theme.Size.menuVisibleRows * (menuRowHeight + menuRowSpacing)).rounded()
         }
         var clipboardListWidth: CGFloat { scaledPoints(Theme.Size.clipboardListWidth, scale) }
-        var clipboardMediaHeight: CGFloat { scaledPoints(Theme.Size.clipboardMediaHeight, scale) }
+        var clipboardCardHeight: CGFloat { scaledPoints(Theme.Size.clipboardCardHeight, scale) }
+        var clipboardCardInset: CGFloat { scaledPoints(Theme.Size.clipboardCardInset, scale) }
+        var clipboardCardGlyph: CGFloat { scaledPoints(Theme.Size.clipboardCardGlyph, scale) }
+        var clipboardCardIcon: CGFloat { scaledPoints(Theme.Size.clipboardCardIcon, scale) }
+        var clipboardCardSelectionStroke: CGFloat {
+            scaledPoints(Theme.Size.clipboardCardSelectionStroke, scale)
+        }
         var clipboardPreviewPixel: CGFloat { scaledPoints(Theme.Size.clipboardPreviewPixel, scale) }
         var emojiGridInset: CGFloat { scaledPoints(Theme.Size.emojiGridInset, scale) }
         var extensionGridCellMaxHeight: CGFloat { scaledPoints(Theme.Size.extensionGridCellMaxHeight, scale) }

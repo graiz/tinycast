@@ -5,7 +5,6 @@ struct ClipboardScreen: PaletteScreen {
     let core: AppCore
     let vm: PaletteState
 
-    private var metrics: InterfaceMetrics { core.settings.interfaceSize.metrics }
     let openActions: () -> Void
     let scrollToFollow: () -> Void
 
@@ -55,6 +54,10 @@ struct ClipboardScreen: PaletteScreen {
         case .quickLook:
             guard let item = item(at: selection), item.offersQuickLook else { return false }
             core.clipboardCoordinator.toggleQuickLook(item)
+            return true
+        case .rename, .restart:
+            guard let item = item(at: selection) else { return false }
+            Task { await core.clipboardCoordinator.renameClip(item) }
             return true
         case .edit:
             guard let item = item(at: selection), item.kind == .text else { return false }
@@ -108,6 +111,22 @@ struct ClipboardScreen: PaletteScreen {
         Task { await core.clipboardCoordinator.deleteAllClips() }
     }
 
+    /// ↑/↓ by visual row of the gallery, ←/→ by card; the grid has no sections to cross.
+    func move(_ delta: Int, axis: PaletteAxis, from selection: Int) -> Int? {
+        let count = rows.count
+        switch axis {
+        case .vertical:
+            guard count > 0 else { return selection }
+            let geometry = PaletteGridGeometry(
+                counts: [count], columns: Theme.Size.clipboardGalleryColumns)
+            return delta > 0 ? geometry.down(from: selection) : geometry.up(from: selection)
+        case .horizontal:
+            // One card leaves ←/→ to the search field's caret, as the emoji grid does.
+            guard count > 1 else { return nil }
+            return min(max(selection + delta, 0), count - 1)
+        }
+    }
+
     /// Follow a row the store moved; with a query typed the highlight stays put.
     private func follow(from old: ClipFollowKey, to new: ClipFollowKey) {
         // A nil `old.id` is the first load landing, not a row that moved.
@@ -133,32 +152,25 @@ struct ClipboardScreen: PaletteScreen {
     @ViewBuilder
     private func content(selection: Int, scroll: ScrollIntent) -> some View {
         let rows = rows
-        // Empty history: centre one message across the panel, not in the list column.
+        // Empty history: one message centred across the panel.
         if rows.isEmpty {
             // Names the filter, so one hiding every entry doesn't read as an empty history.
             EmptyResults(text: vm.clipboardFilter.emptyMessage)
         } else {
-            let selected = item(at: selection)
-            HStack(spacing: 0) {
-                ClipboardList(
-                    results: rows,
-                    selectedID: selected?.id,
-                    scroll: scroll,
-                    onSelect: { item in vm.selection = rows.firstIndex(of: item) ?? 0 },
-                    onActivate: { activate(at: vm.selection) },
-                    onActions: { item in
-                        if let index = rows.firstIndex(of: item) { vm.selection = index }
-                        openActions()
-                    },
-                    onDragPayload: { core.clipboardCoordinator.dragPayload(for: $0) },
-                    onDropped: { core.paletteCoordinator.dragLanded() }
-                )
-                .frame(width: metrics.size.clipboardListWidth)
-                Rectangle()
-                    .fill(Theme.Colors.separator)
-                    .frame(width: 1)
-                ClipboardPreview(item: selected)
-            }
+            ClipboardGallery(
+                results: rows,
+                linkPreviews: core.clipboardCoordinator.linkPreviews,
+                selectedID: item(at: selection)?.id,
+                scroll: scroll,
+                onSelect: { item in vm.selection = rows.firstIndex(of: item) ?? 0 },
+                onActivate: { activate(at: vm.selection) },
+                onActions: { item in
+                    if let index = rows.firstIndex(of: item) { vm.selection = index }
+                    openActions()
+                },
+                onDragPayload: { core.clipboardCoordinator.dragPayload(for: $0) },
+                onDropped: { core.paletteCoordinator.dragLanded() }
+            )
         }
     }
 }
@@ -201,10 +213,29 @@ enum ClipboardActionsMenu {
                     Task { await core.clipboardCoordinator.editClip(item) }
                 })
         }
+        let label = core.clipboardStore.label(for: item)
+        items.append(
+            PopoverMenuItem(
+                title: String(localized: "Rename…"), systemImage: "character.cursor.ibeam",
+                startsSection: item.kind != .text, shortcut: "⌘R"
+            ) {
+                Task { await core.clipboardCoordinator.renameClip(item) }
+            })
+        items.append(colorItem(item: item, current: label?.tint, core: core))
+        if item.textForm == .link, let url = item.text.flatMap(LinkPreviewPolicy.url(for:)) {
+            let cached = core.clipboardCoordinator.linkPreviews.preview(for: url) != nil
+            items.append(
+                PopoverMenuItem(
+                    title: cached ? String(localized: "Reload Preview") : String(localized: "Load Preview"),
+                    systemImage: "photo.on.rectangle"
+                ) {
+                    core.clipboardCoordinator.loadLinkPreview(item)
+                })
+        }
         items.append(
             PopoverMenuItem(
                 title: item.isPinned ? String(localized: "Unpin Entry") : String(localized: "Pin Entry"),
-                systemImage: item.isPinned ? "pin.slash" : "pin", startsSection: item.kind != .text,
+                systemImage: item.isPinned ? "pin.slash" : "pin",
                 shortcut: "⌘."
             ) {
                 core.clipboardCoordinator.togglePinnedClip(item)
@@ -258,7 +289,40 @@ enum ClipboardActionsMenu {
             ) {
                 Task { await core.clipboardCoordinator.deleteAllClips() }
             })
-        return PopoverMenuContent(header: headerText(item), items: items)
+        return PopoverMenuContent(header: label?.name ?? headerText(item), items: items)
+    }
+
+    /// The marker colours as a submenu, None first, the current one checked.
+    private static func colorItem(item: ClipboardItem, current: ClipTint?, core: AppCore) -> PopoverMenuItem {
+        var rows = [
+            PopoverMenuItem(
+                title: String(localized: "None"), icon: .symbol("circle.slash"), isCurrent: current == nil
+            ) {
+                core.clipboardCoordinator.setClipTint(nil, of: item)
+            }
+        ]
+        rows += ClipTint.allCases.map { tint in
+            PopoverMenuItem(
+                title: tint.title,
+                icon: .custom { size in
+                    AnyView(Circle().fill(tint.color).frame(width: size * 0.7, height: size * 0.7))
+                },
+                isCurrent: current == tint
+            ) {
+                core.clipboardCoordinator.setClipTint(tint, of: item)
+            }
+        }
+        return PopoverMenuItem(
+            title: String(localized: "Color"),
+            icon: .custom { size in
+                AnyView(
+                    Circle()
+                        .fill(current?.color ?? Color.secondary.opacity(0.35))
+                        .frame(width: size * 0.7, height: size * 0.7))
+            },
+            submenu: .init(
+                id: "clipboard-color",
+                content: PopoverMenuContent(header: String(localized: "Color"), items: rows)))
     }
 
     private static func icon(

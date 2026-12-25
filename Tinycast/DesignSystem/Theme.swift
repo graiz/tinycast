@@ -58,6 +58,8 @@ enum Theme {
         static let codeBlock: CGFloat = 14
         /// A window-to-be in the room preview, rounded like a real window rather than a row.
         static let roomCard: CGFloat = 16
+        /// A clipboard gallery card, rounder than `card` so the big tile reads as an object.
+        static let clipboardCard: CGFloat = 14
         static let keyCap: CGFloat = 6
         static let recorderKeyCap: CGFloat = 4
     }
@@ -198,10 +200,18 @@ enum Theme {
         static let chatAttachmentRemove: CGFloat = 14
         /// Tighter than the gap inside the pill, so the thumbnail reads as filling it.
         static let chatAttachmentInset: CGFloat = 3
-        /// The clipboard preview's player; `VideoPlayer` expands unbounded without a height.
-        static let clipboardMediaHeight: CGFloat = 260
-        /// The preview pane is ~460pt wide, so 900px stays crisp at 2× without over-decoding.
+        /// A gallery card's body is ~230pt wide, so 900px stays crisp at 2× on any interface size.
         static let clipboardPreviewPixel: CGFloat = 900
+        /// Three across the panel, and one and a half rows tall, so the grid reads as scrollable.
+        static let clipboardGalleryColumns = 3
+        static let clipboardCardHeight: CGFloat = 224
+        /// The gap around a card's preview, so the content sits in a frame of the card's own.
+        static let clipboardCardInset: CGFloat = 6
+        /// The source app's icon beside the caption.
+        static let clipboardCardIcon: CGFloat = 22
+        /// The symbol a link, address or missing image shows in place of a picture.
+        static let clipboardCardGlyph: CGFloat = 30
+        static let clipboardCardSelectionStroke: CGFloat = 3
         /// File search's preview stage: video's own shape, and enough height to read a page in.
         static let previewAspectRatio: CGFloat = 16 / 9
         /// Opening size and resize floor: the Quick Actions row's width, the sidebar's full height.
